@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Augment Hunt — a Data Augmentation Game</title>
+<style>
+  :root{
+    --bg:#0f1220; --panel:#181c2f; --panel2:#20253d; --text:#e8eaf6; --muted:#9aa0c3;
+    --accent:#7c9cff; --good:#3ddc97; --bad:#ff6b7a; --warn:#ffc857;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text)}
+  header{display:flex;align-items:center;justify-content:space-between;padding:14px 24px;background:var(--panel);border-bottom:1px solid #2a3050;flex-wrap:wrap;gap:10px}
+  header h1{margin:0;font-size:22px;letter-spacing:.5px}
+  header h1 span{color:var(--accent)}
+  nav button{background:transparent;border:1px solid #39406a;color:var(--text);padding:8px 14px;border-radius:8px;cursor:pointer;margin-left:6px;font-size:14px}
+  nav button.active{background:var(--accent);border-color:var(--accent);color:#0f1220;font-weight:600}
+  main{max-width:1150px;margin:0 auto;padding:20px}
+  .hidden{display:none!important}
+  .hud{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+  .stat{background:var(--panel);padding:10px 16px;border-radius:10px;min-width:110px}
+  .stat b{display:block;font-size:20px}
+  .stat small{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:1px}
+  .timerbar{height:6px;background:#2a3050;border-radius:3px;overflow:hidden;margin-top:6px}
+  .timerbar div{height:100%;background:var(--good);transition:width .2s linear}
+  .game{display:grid;grid-template-columns:260px 1fr;gap:20px;align-items:start}
+  @media (max-width:800px){.game{grid-template-columns:1fr}}
+  .card{background:var(--panel);border-radius:14px;padding:16px}
+  .card h3{margin:0 0 10px;font-size:15px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:1px}
+  #targetCanvas{width:100%;border-radius:10px;display:block;image-rendering:auto;border:3px solid var(--warn)}
+  .hint{color:var(--muted);font-size:13px;line-height:1.5;margin-top:10px}
+  #grid{display:grid;gap:8px}
+  #grid canvas{width:100%;border-radius:8px;cursor:pointer;transition:transform .12s, box-shadow .12s;display:block}
+  #grid canvas:hover{transform:scale(1.04);box-shadow:0 0 0 3px var(--accent)}
+  #grid canvas.wrong{box-shadow:0 0 0 4px var(--bad);opacity:.35;animation:shake .35s;cursor:not-allowed}
+  #grid canvas.right{box-shadow:0 0 0 4px var(--good)}
+  @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+  .overlay{position:fixed;inset:0;background:rgba(5,7,15,.78);display:flex;align-items:center;justify-content:center;z-index:10;padding:16px}
+  .modal{background:var(--panel);border-radius:16px;padding:24px;max-width:720px;width:100%;max-height:92vh;overflow:auto;border:1px solid #2f3660}
+  .modal h2{margin:0 0 6px}
+  .pair{display:flex;gap:16px;align-items:center;justify-content:center;margin:16px 0;flex-wrap:wrap}
+  .pair figure{margin:0;text-align:center}
+  .pair canvas{width:170px;border-radius:10px}
+  .pair figcaption{color:var(--muted);font-size:12px;margin-top:4px}
+  .arrow{font-size:28px;color:var(--accent)}
+  .opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px;margin:12px 0}
+  .opts label{background:var(--panel2);padding:10px 12px;border-radius:8px;cursor:pointer;display:flex;gap:8px;align-items:center;border:2px solid transparent;font-size:14px}
+  .opts label.ok{border-color:var(--good)}
+  .opts label.miss{border-color:var(--warn)}
+  .opts label.badpick{border-color:var(--bad)}
+  .btn{background:var(--accent);color:#0f1220;border:0;padding:11px 20px;border-radius:9px;font-weight:700;cursor:pointer;font-size:15px}
+  .btn.secondary{background:var(--panel2);color:var(--text)}
+  .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+  pre.matrix{background:#0b0e1a;padding:10px 14px;border-radius:8px;font-size:13px;color:#b9c6ff;overflow:auto;margin:8px 0}
+  .explain{background:var(--panel2);border-radius:10px;padding:12px 14px;font-size:14px;line-height:1.55;color:#cfd3ee}
+  .explain b{color:var(--text)}
+  .tag{display:inline-block;font-size:11px;padding:2px 7px;border-radius:5px;margin-left:6px;vertical-align:middle}
+  .tag.geo{background:#2b3f7a;color:#bcd0ff}
+  .tag.pho{background:#5b3a6b;color:#f0c8ff}
+  /* Lab */
+  .lab{display:grid;grid-template-columns:1fr 340px;gap:20px}
+  @media (max-width:900px){.lab{grid-template-columns:1fr}}
+  .labview{display:flex;gap:16px;flex-wrap:wrap;justify-content:center}
+  .labview canvas{width:280px;border-radius:12px}
+  .ctrl{display:grid;grid-template-columns:110px 1fr 52px;gap:8px;align-items:center;font-size:13px;margin:6px 0}
+  .ctrl input[type=range]{width:100%}
+  .ctrl output{color:var(--muted);text-align:right}
+  .section-title{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin:14px 0 4px}
+  select{background:var(--panel2);color:var(--text);border:1px solid #39406a;border-radius:6px;padding:6px}
+  .learn{line-height:1.65;color:#cfd3ee;max-width:820px}
+  .learn h2{color:var(--text)}
+  .learn table{border-collapse:collapse;width:100%;margin:10px 0}
+  .learn td,.learn th{border-bottom:1px solid #2a3050;padding:8px;text-align:left;font-size:14px;vertical-align:top}
+  .learn th{color:var(--muted)}
+  code{background:#0b0e1a;padding:1px 6px;border-radius:4px;color:#b9c6ff}
+</style>
+</head>
+<body>
+<header>
+  <h1>🔍 Augment <span>Hunt</span></h1>
+  <nav>
+    <button data-tab="play" class="active">Play</button>
+    <button data-tab="lab">Augmentation Lab</button>
+    <button data-tab="learn">How it works</button>
+  </nav>
+</header>
+
+<main>
+  <!-- PLAY -->
+  <section id="tab-play">
+    <div class="hud">
+      <div class="stat"><small>Level</small><b id="hLevel">1</b></div>
+      <div class="stat"><small>Score</small><b id="hScore">0</b></div>
+      <div class="stat"><small>Lives</small><b id="hLives">❤️❤️❤️</b></div>
+      <div class="stat"><small>Best</small><b id="hBest">0</b></div>
+      <div class="stat" style="flex:1;min-width:200px"><small>Time</small><b id="hTime">30s</b><div class="timerbar"><div id="timerFill" style="width:100%"></div></div></div>
+    </div>
+    <div class="game">
+      <div class="card">
+        <h3>Augmented target</h3>
+        <canvas id="targetCanvas" width="256" height="256"></canvas>
+        <p class="hint" id="targetHint">One tile from the mosaic was augmented. Find the <b>original</b> it came from.</p>
+      </div>
+      <div class="card">
+        <h3>Mosaic: click the original</h3>
+        <div id="grid"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- LAB -->
+  <section id="tab-lab" class="hidden">
+    <div class="lab">
+      <div class="card">
+        <div class="labview">
+          <figure style="margin:0;text-align:center"><canvas id="labSrc" width="256" height="256"></canvas><figcaption class="hint">Original</figcaption></figure>
+          <figure style="margin:0;text-align:center"><canvas id="labOut" width="256" height="256"></canvas><figcaption class="hint">Augmented</figcaption></figure>
+        </div>
+        <div class="section-title">Affine matrix applied (pixel coordinates)</div>
+        <pre class="matrix" id="labMatrix"></pre>
+        <div class="explain" id="labExplain">Move a slider to see what each augmentation does.</div>
+      </div>
+      <div class="card" id="labControls">
+        <div class="row" style="margin-top:0;align-items:center">
+          <select id="labObj"></select>
+          <button class="btn secondary" id="labRandom">🎲 Random</button>
+          <button class="btn secondary" id="labReset">Reset</button>
+        </div>
+        <div class="section-title">Geometric</div>
+        <div id="geoCtrls"></div>
+        <div class="section-title">Photometric</div>
+        <div id="phoCtrls"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- LEARN -->
+  <section id="tab-learn" class="hidden">
+    <div class="card learn">
+      <h2>What is this game teaching?</h2>
+      <p><b>Data augmentation</b> makes new training images by transforming existing ones. A model trained on these learns that a cat rotated 30°, a bit darker, or partly covered is <i>still a cat</i>. In other words, it learns <b>invariance</b> to those changes.</p>
+      <p>In <i>Augment Hunt</i>, you do what a well-trained model has to do: look past the augmentation and recognise the underlying object. Then you name the augmentations, which is exactly the set of choices an ML engineer makes when designing a training pipeline.</p>
+      <h2>The augmentations</h2>
+      <table>
+        <tr><th>Augmentation</th><th>Type</th><th>What happens to the pixels</th></tr>
+        <tr><td>Rotation</td><td>Geometric</td><td>Affine map with <code>[cosθ −sinθ; sinθ cosθ]</code> about the image centre. Corners that fall outside are padded with a constant grey.</td></tr>
+        <tr><td>Horizontal / vertical flip</td><td>Geometric</td><td>Scale one axis by −1. Flips are a problem for text and digits (a flipped 6 is not a 9 to a human, but it can be to a model), so they aren't always safe.</td></tr>
+        <tr><td>Zoom (random crop)</td><td>Geometric</td><td>Uniform scale <code>s &gt; 1</code>, which crops the border and is equivalent to a random resized crop.</td></tr>
+        <tr><td>Shear</td><td>Geometric</td><td><code>x' = x + k·y</code>: slants the image the way a skewed camera would.</td></tr>
+        <tr><td>Translation</td><td>Geometric</td><td>Shift by <code>(tx, ty)</code>. CNNs are only approximately translation-invariant, so this still helps.</td></tr>
+        <tr><td>Brightness</td><td>Photometric</td><td><code>I' = I + b</code> per channel, clipped to [0, 255].</td></tr>
+        <tr><td>Contrast</td><td>Photometric</td><td><code>I' = (I − 128)·c + 128</code>.</td></tr>
+        <tr><td>Hue shift</td><td>Photometric</td><td>Rotates every colour around the colour wheel, simulating different lighting or white balance.</td></tr>
+        <tr><td>Grayscale</td><td>Photometric</td><td><code>Y = 0.299R + 0.587G + 0.114B</code>, which removes colour cues.</td></tr>
+        <tr><td>Gaussian blur</td><td>Photometric</td><td>Convolution with a smoothing kernel (approximated here by 3 box-blur passes), simulating defocus or motion.</td></tr>
+        <tr><td>Gaussian noise</td><td>Photometric</td><td><code>I' = I + N(0, σ²)</code>, simulating sensor noise.</td></tr>
+        <tr><td>Cutout (random erasing)</td><td>Photometric</td><td>Blacks out a random square, which forces the model to use more than one region of the object.</td></tr>
+        <tr><td>Colour inversion</td><td>Photometric</td><td><code>I' = 255 − I</code>.</td></tr>
+      </table>
+      <h2>Composing geometric transforms</h2>
+      <p>All the geometric augmentations are folded into <b>one</b> 2×3 affine matrix before rendering, so the image is resampled only once (and loses less quality):</p>
+      <pre class="matrix">M = T(c + t) · R(θ) · Sh(k) · S(s) · F(fx, fy) · T(−c)</pre>
+      <p>Here <code>c</code> is the image centre, so the rotation, scale and flip all happen about the centre rather than the top-left corner. The order matters: rotating then shearing gives a different result from shearing then rotating, because matrix multiplication is not commutative. Try it in the <b>Augmentation Lab</b>, which prints the live matrix.</p>
+      <h2>Scoring</h2>
+      <p>Finding the right tile earns <code>100 × level</code> plus a time bonus. Naming each applied augmentation correctly earns +50, and each wrong pick costs 25. A wrong tile or running out of time costs a life. Levels increase the grid size and the number of stacked augmentations, and from level 3 the mosaic includes <b>decoy twins</b> (the same object on a different background), so you have to use colour, pattern and position as well as the object itself.</p>
+    </div>
+  </section>
+</main>
+
+<div class="overlay hidden" id="overlay"><div class="modal" id="modal"></div></div>
+
+<script>
+// ---------- utils ----------
+const rnd = (a,b)=>a+Math.random()*(b-a);
+const rint = (a,b)=>Math.floor(rnd(a,b+1));
+const sign = ()=>Math.random()<.5?-1:1;
+const pick = arr=>arr[Math.floor(Math.random()*arr.length)];
+const shuffle = arr=>{for(let i=arr.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]]}return arr};
+const clamp = v=>v<0?0:v>255?255:v;
+const S = 256; // internal tile resolution
+const EMOJI_FONT = '"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
+
+const POOL = ['🍎','🍌','🍇','🍉','🍓','🍒','🥕','🌽','🍄','🌵','🌻','🌷','🐶','🐱','🐭','🐰','🦊','🐻','🐼','🐨','🐯','🦁','🐮','🐷','🐸','🐵','🐔','🐧','🦆','🦉','🐝','🦋','🐌','🐞','🐢','🐍','🐙','🦀','🐠','🐳','🚗','🚌','🚲','🚀','⛵','🏠','⏰','📷','🎸','🎈','🔑','⚽','🏀','🎩','👟','🧸','🍕','🍔','🍩','🧁','🍦','🦒','🦓','🐘','🦔','🦜'];
+const PATTERNS = ['none','stripes','dots','checks','rings'];
+
+// ---------- tile generation ----------
+function makeSpec(emoji){
+  return {emoji, h1:rint(0,359), h2:rint(0,359), pattern:pick(PATTERNS),
+    ox:rnd(-.12,.12), oy:rnd(-.12,.12), size:rnd(.42,.58), rot:rnd(-.35,.35)};
+}
+function drawTile(spec, size=S){
+  const c=document.createElement('canvas'); c.width=c.height=size;
+  const g=c.getContext('2d');
+  const grad=g.createLinearGradient(0,0,size,size);
+  grad.addColorStop(0,`hsl(${spec.h1},70%,72%)`); grad.addColorStop(1,`hsl(${spec.h2},65%,50%)`);
+  g.fillStyle=grad; g.fillRect(0,0,size,size);
+  g.save(); g.globalAlpha=.25; g.strokeStyle='#fff'; g.fillStyle='#fff'; g.lineWidth=size/40;
+  const n=8, st=size/n;
+  if(spec.pattern==='stripes'){for(let i=-n;i<2*n;i++){g.beginPath();g.moveTo(i*st,0);g.lineTo(i*st+size,size);g.stroke()}}
+  else if(spec.pattern==='dots'){for(let i=0;i<n;i++)for(let j=0;j<n;j++){g.beginPath();g.arc(i*st+st/2,j*st+st/2,st/6,0,7);g.fill()}}
+  else if(spec.pattern==='checks'){for(let i=0;i<n;i++)for(let j=0;j<n;j++)if((i+j)%2)g.fillRect(i*st,j*st,st,st)}
+  else if(spec.pattern==='rings'){for(let r=st;r<size*1.5;r+=st){g.beginPath();g.arc(0,size,r,0,7);g.stroke()}}
+  g.restore();
+  g.save();
+  g.translate(size/2+spec.ox*size, size/2+spec.oy*size); g.rotate(spec.rot);
+  g.font=`${Math.round(size*spec.size)}px ${EMOJI_FONT}`; g.textAlign='center'; g.textBaseline='middle';
+  g.shadowColor='rgba(0,0,0,.35)'; g.shadowBlur=size/30; g.shadowOffsetY=size/60;
+  g.fillText(spec.emoji,0,size*.03);
+  g.restore();
+  return c;
+}
+
+// ---------- affine math (canvas order [a,b,c,d,e,f]) ----------
+const mul=(A,B)=>[A[0]*B[0]+A[2]*B[1], A[1]*B[0]+A[3]*B[1], A[0]*B[2]+A[2]*B[3], A[1]*B[2]+A[3]*B[3], A[0]*B[4]+A[2]*B[5]+A[4], A[1]*B[4]+A[3]*B[5]+A[5]];
+const T=(x,y)=>[1,0,0,1,x,y];
+const R=t=>[Math.cos(t),Math.sin(t),-Math.sin(t),Math.cos(t),0,0];
+const Sc=s=>[s,0,0,s,0,0];
+const Sh=k=>[1,0,k,1,0,0];
+const F=(fx,fy)=>[fx,0,0,fy,0,0];
+
+// params object p: {rot(deg), scale, shear, tx, ty (fraction), hflip, vflip, bright, contrast, hue, gray, blur, noise, cutout:{x,y,w}|null, invert}
+const IDENTITY={rot:0,scale:1,shear:0,tx:0,ty:0,hflip:false,vflip:false,bright:0,contrast:1,hue:0,gray:false,blur:0,noise:0,cutout:null,invert:false};
+
+function affineOf(p,size){
+  const c=size/2;
+  return [T(c+p.tx*size,c+p.ty*size), R(p.rot*Math.PI/180), Sh(p.shear), Sc(p.scale), F(p.hflip?-1:1,p.vflip?-1:1), T(-c,-c)].reduce(mul);
+}
+function fmtMatrix(m){
+  const f=v=>(v>=0?' ':'')+v.toFixed(3);
+  return `⎡${f(m[0])}  ${f(m[2])}  ${(m[4]>=0?' ':'')+m[4].toFixed(1).padStart(7)} ⎤\n⎣${f(m[1])}  ${f(m[3])}  ${(m[5]>=0?' ':'')+m[5].toFixed(1).padStart(7)} ⎦`;
+}
+
+function augment(src,p){
+  const size=src.width;
+  const out=document.createElement('canvas'); out.width=out.height=size;
+  const g=out.getContext('2d');
+  g.fillStyle='#808080'; g.fillRect(0,0,size,size); // constant padding
+  g.setTransform(...affineOf(p,size)); g.imageSmoothingQuality='high';
+  g.drawImage(src,0,0); g.setTransform(1,0,0,1,0,0);
+  const img=g.getImageData(0,0,size,size), d=img.data;
+  if(p.blur>0) boxBlur(d,size,size,Math.round(p.blur));
+  // hue-rotate matrix (same as CSS filter spec)
+  let hm=null;
+  if(p.hue){const a=p.hue*Math.PI/180,cs=Math.cos(a),sn=Math.sin(a);
+    hm=[.213+cs*.787-sn*.213,.715-cs*.715-sn*.715,.072-cs*.072+sn*.928,
+        .213-cs*.213+sn*.143,.715+cs*.285+sn*.140,.072-cs*.072-sn*.283,
+        .213-cs*.213-sn*.787,.715-cs*.715+sn*.715,.072+cs*.928+sn*.072];}
+  for(let i=0;i<d.length;i+=4){
+    let r=d[i],gg=d[i+1],b=d[i+2];
+    if(hm){const r2=hm[0]*r+hm[1]*gg+hm[2]*b, g2=hm[3]*r+hm[4]*gg+hm[5]*b, b2=hm[6]*r+hm[7]*gg+hm[8]*b; r=r2;gg=g2;b=b2;}
+    if(p.gray){const y=.299*r+.587*gg+.114*b; r=gg=b=y;}
+    if(p.contrast!==1){r=(r-128)*p.contrast+128; gg=(gg-128)*p.contrast+128; b=(b-128)*p.contrast+128;}
+    if(p.bright){r+=p.bright; gg+=p.bright; b+=p.bright;}
+    if(p.invert){r=255-r; gg=255-gg; b=255-b;}
+    if(p.noise>0){r+=gauss()*p.noise; gg+=gauss()*p.noise; b+=gauss()*p.noise;}
+    d[i]=clamp(r); d[i+1]=clamp(gg); d[i+2]=clamp(b);
+  }
+  g.putImageData(img,0,0);
+  if(p.cutout){g.fillStyle='#000'; g.fillRect(p.cutout.x*size,p.cutout.y*size,p.cutout.w*size,p.cutout.w*size);}
+  return out;
+}
+function gauss(){let u=0,v=0;while(!u)u=Math.random();while(!v)v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);}
+function boxBlur(d,w,h,r){
+  const tmp=new Float32Array(w*h*4);
+  for(let pass=0;pass<3;pass++){
+    // horizontal: d -> tmp
+    for(let y=0;y<h;y++)for(let ch=0;ch<3;ch++){
+      let acc=0; for(let k=-r;k<=r;k++){const x=Math.min(w-1,Math.max(0,k)); acc+=d[(y*w+x)*4+ch];}
+      for(let x=0;x<w;x++){tmp[(y*w+x)*4+ch]=acc/(2*r+1);
+        const xo=Math.max(0,x-r), xi=Math.min(w-1,x+r+1); acc+=d[(y*w+xi)*4+ch]-d[(y*w+xo)*4+ch];}
+    }
+    // vertical: tmp -> d
+    for(let x=0;x<w;x++)for(let ch=0;ch<3;ch++){
+      let acc=0; for(let k=-r;k<=r;k++){const y=Math.min(h-1,Math.max(0,k)); acc+=tmp[(y*w+x)*4+ch];}
+      for(let y=0;y<h;y++){d[(y*w+x)*4+ch]=acc/(2*r+1);
+        const yo=Math.max(0,y-r), yi=Math.min(h-1,y+r+1); acc+=tmp[(yi*w+x)*4+ch]-tmp[(yo*w+x)*4+ch];}
+    }
+  }
+}
+
+// ---------- augmentation catalogue (for the game) ----------
+const AUGS=[
+  {id:'rot',name:'Rotation',kind:'geo',apply:p=>{p.rot=rint(25,155)*sign()},label:p=>`Rotation ${p.rot}°`},
+  {id:'hflip',name:'Horizontal flip',kind:'geo',apply:p=>{p.hflip=true},label:()=>'Horizontal flip'},
+  {id:'vflip',name:'Vertical flip',kind:'geo',apply:p=>{p.vflip=true},label:()=>'Vertical flip'},
+  {id:'zoom',name:'Zoom / crop',kind:'geo',apply:p=>{p.scale=+rnd(1.35,1.8).toFixed(2)},label:p=>`Zoom ×${p.scale}`},
+  {id:'shear',name:'Shear',kind:'geo',apply:p=>{p.shear=+(rnd(.3,.6)*sign()).toFixed(2)},label:p=>`Shear k=${p.shear}`},
+  {id:'trans',name:'Translation',kind:'geo',apply:p=>{p.tx=+(rnd(.15,.3)*sign()).toFixed(2);p.ty=+(rnd(.15,.3)*sign()).toFixed(2)},label:p=>`Translate (${Math.round(p.tx*100)}%, ${Math.round(p.ty*100)}%)`},
+  {id:'bright',name:'Brightness',kind:'pho',apply:p=>{p.bright=rint(55,90)*sign()},label:p=>`Brightness ${p.bright>0?'+':''}${p.bright}`},
+  {id:'contrast',name:'Contrast',kind:'pho',apply:p=>{p.contrast=Math.random()<.5?+rnd(.3,.5).toFixed(2):+rnd(1.7,2.3).toFixed(2)},label:p=>`Contrast ×${p.contrast}`},
+  {id:'hue',name:'Hue shift',kind:'pho',apply:p=>{p.hue=rint(80,280)},label:p=>`Hue shift ${p.hue}°`},
+  {id:'gray',name:'Grayscale',kind:'pho',apply:p=>{p.gray=true},label:()=>'Grayscale'},
+  {id:'blur',name:'Gaussian blur',kind:'pho',apply:p=>{p.blur=rint(3,6)},label:p=>`Blur r=${p.blur}`},
+  {id:'noise',name:'Gaussian noise',kind:'pho',apply:p=>{p.noise=rint(30,55)},label:p=>`Noise σ=${p.noise}`},
+  {id:'cutout',name:'Cutout',kind:'pho',apply:p=>{const w=rnd(.28,.4);p.cutout={x:rnd(.15,.85-w),y:rnd(.15,.85-w),w}},label:()=>'Cutout (random erase)'},
+  {id:'invert',name:'Colour inversion',kind:'pho',apply:p=>{p.invert=true},label:()=>'Colour inversion'},
+];
+const EXPLAIN={
+  rot:'Rotation teaches <b>rotation invariance</b>: objects photographed at an angle are still the same object.',
+  hflip:'Horizontal flips double the dataset for free. Most natural objects look the same mirrored, but text and digits do not.',
+  vflip:'Vertical flips suit aerial, satellite and microscope images, where there is no "up". They are risky for everyday photos.',
+  zoom:'Zoom/random crop teaches <b>scale invariance</b> and makes the model recognise objects from partial views.',
+  shear:'Shear simulates viewpoint and perspective changes, like a camera that is not square-on.',
+  trans:'Translation reinforces that <i>where</i> an object is shouldn\'t change <i>what</i> it is.',
+  bright:'Brightness changes simulate under- or over-exposure and different lighting.',
+  contrast:'Contrast changes simulate haze, fog or cheap sensors.',
+  hue:'Hue shift stops the model from relying only on colour, e.g. "red = apple".',
+  gray:'Grayscale removes colour cues completely, so shape and texture have to do the work.',
+  blur:'Blur is a low-pass convolution. It simulates defocus and teaches robustness to missing fine detail.',
+  noise:'Additive Gaussian noise simulates sensor noise in low light.',
+  cutout:'Cutout/random erasing simulates occlusion, so the model has to use the whole object rather than one tell-tale patch.',
+  invert:'Inversion is a strong, unusual augmentation. It is good for testing whether shape alone is enough.',
+};
+
+// ---------- game state ----------
+const st={level:1,score:0,lives:3,best:+(localStorage.getItem('augHuntBest')||0),round:null,timer:null,timeLeft:30,locked:false};
+const $=id=>document.getElementById(id);
+
+function levelConfig(l){
+  const n = l<=1?3 : l<=3?4 : l<=5?5 : 6;
+  const k = l<=2?1 : l<=4?2 : 3;
+  const twins = l>=3 ? Math.min(3,Math.floor((l-1)/2)) : 0;
+  const time = Math.max(15, 32-l*2);
+  return {n,k,twins,time};
+}
+
+function chooseAugs(k){
+  let chosen;
+  do{ chosen=shuffle([...AUGS]).slice(0,k); }
+  while(chosen.filter(a=>a.id==='invert'||a.id==='gray').length>1); // avoid unreadable combos
+  return chosen;
+}
+
+function newRound(){
+  const cfg=levelConfig(st.level);
+  const count=cfg.n*cfg.n;
+  const emojis=shuffle([...POOL]).slice(0,count);
+  const specs=emojis.map(makeSpec);
+  const ti=rint(0,count-1);
+  // decoy twins: same object, different background/pose
+  const others=shuffle([...Array(count).keys()].filter(i=>i!==ti)).slice(0,cfg.twins);
+  others.forEach(i=>{specs[i]=makeSpec(specs[ti].emoji)});
+  const augs=chooseAugs(cfg.k);
+  const p={...IDENTITY}; augs.forEach(a=>a.apply(p));
+  const tiles=specs.map(s=>drawTile(s));
+  const target=augment(tiles[ti],p);
+  st.round={cfg,specs,tiles,ti,augs,p,target,wrong:0};
+  // render
+  const tc=$('targetCanvas').getContext('2d'); tc.clearRect(0,0,256,256); tc.drawImage(target,0,0,256,256);
+  $('targetHint').innerHTML=`<b>${cfg.k}</b> augmentation${cfg.k>1?'s':''} applied.${cfg.twins?` Watch out: <b>${cfg.twins}</b> decoy twin${cfg.twins>1?'s are':' is'} hiding in the mosaic.`:''}`;
+  const grid=$('grid'); grid.innerHTML=''; grid.style.gridTemplateColumns=`repeat(${cfg.n},1fr)`;
+  tiles.forEach((t,i)=>{
+    const c=document.createElement('canvas'); c.width=c.height=128;
+    c.getContext('2d').drawImage(t,0,0,128,128);
+    c.onclick=()=>onTile(i,c);
+    grid.appendChild(c);
+  });
+  st.locked=false;
+  startTimer(cfg.time);
+  updateHud();
+}
+
+function startTimer(sec){
+  clearInterval(st.timer); st.timeLeft=sec; const total=sec;
+  const tick=()=>{
+    $('hTime').textContent=Math.ceil(st.timeLeft)+'s';
+    const pct=st.timeLeft/total*100; const f=$('timerFill');
+    f.style.width=pct+'%'; f.style.background=pct>50?'var(--good)':pct>25?'var(--warn)':'var(--bad)';
+  };
+  tick();
+  st.timer=setInterval(()=>{st.timeLeft-=.2; if(st.timeLeft<=0){st.timeLeft=0;tick();clearInterval(st.timer);onTimeout();} else tick();},200);
+}
+
+function updateHud(){
+  $('hLevel').textContent=st.level; $('hScore').textContent=st.score;
+  $('hLives').textContent='❤️'.repeat(st.lives)+'🖤'.repeat(Math.max(0,3-st.lives));
+  if(st.score>st.best){st.best=st.score;localStorage.setItem('augHuntBest',st.best);}
+  $('hBest').textContent=st.best;
+}
+
+function onTile(i,el){
+  if(st.locked||el.classList.contains('wrong'))return;
+  if(i===st.round.ti){
+    st.locked=true; clearInterval(st.timer); el.classList.add('right');
+    const gained=100*st.level+Math.round(st.timeLeft*5);
+    st.score+=gained; updateHud();
+    setTimeout(()=>showReveal(true,gained),350);
+  }else{
+    el.classList.add('wrong'); st.lives--; st.round.wrong++; updateHud();
+    if(st.lives<=0){st.locked=true;clearInterval(st.timer);setTimeout(()=>showReveal(false,0),400);}
+  }
+}
+function onTimeout(){
+  if(st.locked)return; st.locked=true; st.lives--; updateHud();
+  $('grid').children[st.round.ti].classList.add('right');
+  setTimeout(()=>showReveal(false,0,true),500);
+}
+
+function showReveal(found,gained,timeout=false){
+  const r=st.round; const over=st.lives<=0;
+  const applied=new Set(r.augs.map(a=>a.id));
+  const distractors=shuffle(AUGS.filter(a=>!applied.has(a.id))).slice(0,Math.max(3,7-r.augs.length));
+  const options=shuffle([...r.augs,...distractors]);
+  const m=$('modal');
+  m.innerHTML=`
+    <h2>${found?`✅ Found it! +${gained}`:timeout?'⏰ Out of time (−1 life)':'💔 Out of lives'}</h2>
+    <div class="pair">
+      <figure><canvas id="rvO" width="256" height="256"></canvas><figcaption>Original tile</figcaption></figure>
+      <div class="arrow">➜</div>
+      <figure><canvas id="rvA" width="256" height="256"></canvas><figcaption>Augmented</figcaption></figure>
+    </div>
+    <div id="quizArea">
+      <b>Bonus: which augmentations were applied?</b> <span class="hint">(+50 each correct, −25 each wrong)</span>
+      <div class="opts">${options.map(a=>`<label data-id="${a.id}"><input type="checkbox" value="${a.id}"> ${a.name}<span class="tag ${a.kind}">${a.kind==='geo'?'geometric':'photometric'}</span></label>`).join('')}</div>
+      <div class="row"><button class="btn" id="checkBtn">Check answer</button></div>
+    </div>
+    <div id="answerArea" class="hidden"></div>`;
+  $('rvO').getContext('2d').drawImage(r.tiles[r.ti],0,0);
+  $('rvA').getContext('2d').drawImage(r.target,0,0);
+  $('overlay').classList.remove('hidden');
+  $('checkBtn').onclick=()=>{
+    let bonus=0;
+    m.querySelectorAll('.opts label').forEach(l=>{
+      const id=l.dataset.id, on=l.querySelector('input').checked; l.querySelector('input').disabled=true;
+      if(applied.has(id)&&on){l.classList.add('ok');bonus+=50}
+      else if(applied.has(id)){l.classList.add('miss')}
+      else if(on){l.classList.add('badpick');bonus-=25}
+    });
+    if(found||!over){st.score=Math.max(0,st.score+bonus);updateHud();}
+    $('checkBtn').remove();
+    const geo=r.augs.some(a=>a.kind==='geo');
+    $('answerArea').classList.remove('hidden');
+    $('answerArea').innerHTML=`
+      <p><b>Bonus: ${bonus>=0?'+':''}${bonus}</b> · Applied: ${r.augs.map(a=>`<b>${a.label(r.p)}</b>`).join(', ')}</p>
+      ${geo?`<div class="hint">Combined affine matrix (pixels, 256×256):</div><pre class="matrix">${fmtMatrix(affineOf(r.p,256))}</pre>`:''}
+      <div class="explain">${r.augs.map(a=>EXPLAIN[a.id]).join('<br><br>')}</div>
+      <div class="row">${over
+        ?`<button class="btn" id="againBtn">Play again</button><span class="hint" style="align-self:center">Final score: <b>${st.score}</b> · reached level ${st.level}</span>`
+        :`<button class="btn" id="nextBtn">${found?'Next level ➜':'Try another ➜'}</button>`}</div>`;
+    if(over) $('againBtn').onclick=()=>{st.level=1;st.score=0;st.lives=3;closeModal();newRound();};
+    else $('nextBtn').onclick=()=>{if(found)st.level++;closeModal();newRound();};
+  };
+}
+function closeModal(){$('overlay').classList.add('hidden');}
+
+// ---------- tabs ----------
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x===b));
+  ['play','lab','learn'].forEach(t=>$('tab-'+t).classList.toggle('hidden',t!==b.dataset.tab));
+  if(b.dataset.tab==='lab')renderLab();
+});
+
+// ---------- lab ----------
+const LAB_CTRLS={
+  geo:[['rot','Rotation (°)',-180,180,1,0],['scale','Zoom',.5,2,.01,1],['shear','Shear k',-1,1,.01,0],['tx','Translate X',-.5,.5,.01,0],['ty','Translate Y',-.5,.5,.01,0],['hflip','H-flip',0,1,1,0],['vflip','V-flip',0,1,1,0]],
+  pho:[['bright','Brightness',-150,150,1,0],['contrast','Contrast',0,3,.01,1],['hue','Hue shift (°)',0,360,1,0],['gray','Grayscale',0,1,1,0],['blur','Blur radius',0,10,1,0],['noise','Noise σ',0,80,1,0],['cutout','Cutout size',0,.6,.01,0],['invert','Invert',0,1,1,0]],
+};
+const LAB_EXPLAIN={rot:'rot',scale:'zoom',shear:'shear',tx:'trans',ty:'trans',hflip:'hflip',vflip:'vflip',bright:'bright',contrast:'contrast',hue:'hue',gray:'gray',blur:'blur',noise:'noise',cutout:'cutout',invert:'invert'};
+let labSpec=makeSpec('🦊'), labTile=drawTile(labSpec), labTimer=null;
+function buildLab(){
+  const sel=$('labObj'); sel.innerHTML=POOL.map(e=>`<option>${e}</option>`).join(''); sel.value='🦊';
+  sel.onchange=()=>{labSpec=makeSpec(sel.value);labTile=drawTile(labSpec);renderLab();};
+  for(const kind of ['geo','pho']){
+    $(kind+'Ctrls').innerHTML=LAB_CTRLS[kind].map(([id,label,mn,mx,step,def])=>
+      `<div class="ctrl"><label for="c_${id}">${label}</label><input type="range" id="c_${id}" min="${mn}" max="${mx}" step="${step}" value="${def}"><output id="o_${id}">${def}</output></div>`).join('');
+  }
+  document.querySelectorAll('#labControls input[type=range]').forEach(inp=>inp.oninput=()=>{
+    $('o_'+inp.id.slice(2)).textContent=inp.value;
+    $('labExplain').innerHTML=EXPLAIN[LAB_EXPLAIN[inp.id.slice(2)]];
+    clearTimeout(labTimer); labTimer=setTimeout(renderLab,30);
+  });
+  $('labReset').onclick=()=>{[...LAB_CTRLS.geo,...LAB_CTRLS.pho].forEach(([id,,,,,def])=>{$('c_'+id).value=def;$('o_'+id).textContent=def;});renderLab();};
+  $('labRandom').onclick=()=>{
+    const p={...IDENTITY}; chooseAugs(rint(1,3)).forEach(a=>a.apply(p));
+    const set=(id,v)=>{$('c_'+id).value=v;$('o_'+id).textContent=$('c_'+id).value;};
+    $('labReset').onclick();
+    set('rot',p.rot);set('scale',p.scale);set('shear',p.shear);set('tx',p.tx);set('ty',p.ty);set('hflip',+p.hflip);set('vflip',+p.vflip);
+    set('bright',p.bright);set('contrast',p.contrast);set('hue',p.hue);set('gray',+p.gray);set('blur',p.blur);set('noise',p.noise);set('cutout',p.cutout?p.cutout.w.toFixed(2):0);set('invert',+p.invert);
+    renderLab();
+  };
+}
+function labParams(){
+  const v=id=>parseFloat($('c_'+id).value);
+  const cw=v('cutout');
+  return {rot:v('rot'),scale:v('scale'),shear:v('shear'),tx:v('tx'),ty:v('ty'),hflip:!!v('hflip'),vflip:!!v('vflip'),
+    bright:v('bright'),contrast:v('contrast'),hue:v('hue'),gray:!!v('gray'),blur:v('blur'),noise:v('noise'),
+    cutout:cw>0?{x:.5-cw/2,y:.5-cw/2,w:cw}:null,invert:!!v('invert')};
+}
+function renderLab(){
+  const p=labParams();
+  $('labSrc').getContext('2d').drawImage(labTile,0,0);
+  $('labOut').getContext('2d').drawImage(augment(labTile,p),0,0);
+  $('labMatrix').textContent=fmtMatrix(affineOf(p,256));
+}
+
+// ---------- start ----------
+buildLab();
+newRound();
+</script>
+</body>
+</html>
